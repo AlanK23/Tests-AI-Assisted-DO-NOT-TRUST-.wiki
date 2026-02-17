@@ -1,0 +1,112 @@
+
+= DNS Setup: alan.local on mgmt01-alan
+:author: Alan
+:revdate: 2026-02-17
+:toc:
+:icons: font
+:source-highlighter: highlight.js
+
+== Overview
+
+Quick DNS server setup for zone `alan.local` on the *mgmt01-alan* Windows Server machine.
+
+[cols="1,2", options="header"]
+|===
+| Item         | Value
+| Hostname     | `mgmt01-alan`
+| Zone Name    | `alan.local`
+| IP Address   | `192.168.1.10` -- Replace with actual IP
+| Subnet       | `192.168.1.0/24` -- This too, replace with actual subnet
+| OS           | Windows Server (2016/2019/2022)
+|===
+
+NOTE: Adjust the IP address and subnet to match your environment.
+
+== Step 1: Install DNS Server Feature
+
+Open PowerShell as Administrator:
+
+[source,powershell]
+----
+Install-WindowsFeature -Name DNS -IncludeManagementTools
+----
+
+WARNING: If running Windows 10 (not Server), this cmdlet is unavailable. Use an alternative like *BIND9* or *Technitium DNS Server*.
+
+== Step 2: Create Forward Lookup Zone
+
+[source,powershell]
+----
+Add-DnsServerPrimaryZone -Name "alan.local" -ZoneFile "alan.local.dns" -DynamicUpdate None
+----
+
+== Step 3: Create Reverse Lookup Zone (Optional)
+
+[source,powershell]
+----
+Add-DnsServerPrimaryZone -NetworkId "192.168.1.0/24" -ZoneFile "192.168.1.in-addr.arpa.dns" -DynamicUpdate None
+----
+
+== Step 4: Add DNS Records
+
+=== A Records
+
+[source,powershell]
+----
+# Server itself
+Add-DnsServerResourceRecordA -ZoneName "alan.local" -Name "mgmt01-alan" -IPv4Address "192.168.1.10" -- YOUR IP
+
+# Example additional host
+Add-DnsServerResourceRecordA -ZoneName "alan.local" -Name "web01" -IPv4Address "192.168.1.20" -- Web01 IP
+----
+
+=== PTR Record (Reverse)
+
+[source,powershell]
+----
+Add-DnsServerResourceRecordPtr -ZoneName "1.168.192.in-addr.arpa" -Name "10" -PtrDomainName "mgmt01-alan.alan.local"
+----
+
+== Step 5: Set Machine DNS to Localhost
+
+[source,powershell]
+----
+# Identify your network adapter
+Get-NetAdapter
+
+# Point DNS to self (update InterfaceAlias as needed)
+Set-DnsClientServerAddress -InterfaceAlias "Ethernet0" -ServerAddresses "127.0.0.1"
+----
+
+== Step 6: Verify Configuration
+
+[source,powershell]
+----
+# List all zones
+Get-DnsServerZone
+
+# Test forward lookup
+nslookup mgmt01-alan.alan.local 127.0.0.1
+----
+
+Expected output:
+
+[source,text]
+----
+Server:  localhost
+Address: 127.0.0.1
+
+Name:    mgmt01-alan.alan.local
+Address: 192.168.1.10 -- replace with actual IP
+----
+
+== Bonus: Enable DNS Logging
+
+Useful for cybersecurity monitoring and lab analysis:
+
+[source,powershell]
+----
+Set-DnsServerDiagnostics -All $true
+----
+
+TIP: Review logs in *Event Viewer* -> *Applications and Services Logs* -> *DNS Server*. If you are stuck there is probably an answer online somewhere.
